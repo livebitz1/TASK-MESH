@@ -1,7 +1,8 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { SignedIn, SignedOut, SignInButton, UserButton } from "@clerk/nextjs";
+import { SignedIn, SignedOut, SignInButton, UserButton, useUser } from "@clerk/nextjs";
 
 export default function Navbar() {
   return (
@@ -59,9 +60,61 @@ export default function Navbar() {
             <div className="rounded-full overflow-hidden">
               <UserButton />
             </div>
+            {/* Sync user on sign-in */}
+            <SyncUser />
           </SignedIn>
         </div>
       </div>
     </header>
   );
+}
+
+function SyncUser() {
+  const { isSignedIn, user } = useUser();
+  const [synced, setSynced] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!isSignedIn || synced || !user) return;
+
+    const email = user.primaryEmailAddress?.emailAddress || user.emailAddresses?.[0]?.emailAddress || "";
+    const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.username || undefined;
+    const profileImage = user.imageUrl ?? null;
+
+    const payload = {
+      userId: user.id,
+      email,
+      name,
+      profileImageUrl: profileImage,
+    };
+
+    const doSync = async () => {
+      try {
+        const res = await fetch("/api/sync-user", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+
+        const data = await res.json().catch(() => ({}));
+
+        if (res.ok) {
+          setSynced(true);
+          console.log("SyncUser: success", data);
+        } else {
+          console.warn("SyncUser: failed", res.status, data);
+          // retry once
+          if (attempt < 1) setAttempt((a) => a + 1);
+        }
+      } catch (err) {
+        console.error("SyncUser: error", err);
+        if (attempt < 1) setAttempt((a) => a + 1);
+      }
+    };
+
+    doSync();
+  }, [isSignedIn, user, synced, attempt]);
+
+  return null;
 }

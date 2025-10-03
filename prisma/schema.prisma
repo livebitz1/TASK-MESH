@@ -1,0 +1,26 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String        @id @default(cuid())
+  email         String        @unique
+  name          String?
+  profileImage  String?       // Added to store Clerk profile image URL
+  createdAt     DateTime      @default(now())
+  integrations   Integration[]
+}
+
+model Integration {
+  id          String   @id @default(cuid())
+  provider    String
+  accessToken String?
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  createdAt   DateTime @default(now())
+}
